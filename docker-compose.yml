@@ -1,0 +1,32 @@
+services:
+  breaker-gateway:
+    build: .
+    image: breaker-gateway:latest
+    container_name: breaker-gateway
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: "${TZ:-Asia/Shanghai}"
+      LISTEN_PORT: "${LISTEN_PORT:-8080}"
+      DEFAULT_UPSTREAM: "${DEFAULT_UPSTREAM:-http://127.0.0.1:3000}"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
+      UPSTREAM_AUTH: "${UPSTREAM_AUTH:-}"
+      CONFIG_PATH: /cfg/config.json
+      PROMPT_DIR: /cfg/prompts
+    volumes:
+      - ./config.json:/cfg/config.json
+      - ./prompts:/cfg/prompts:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,urllib.request;p=os.environ.get('LISTEN_PORT','8080');sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{p}/healthz',timeout=3).status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 5s
+      retries: 3

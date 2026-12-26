@@ -1,0 +1,46 @@
+{
+  "enabled": true,
+  "mode": "allowlist",
+  "default_version": "v4",
+  "strategy": "append",
+  "models": [
+    "deepseek-v4-pro",
+    "deepseek-v4.1-flash",
+    "deepseek-v4-flash",
+    "deepseek-v3-2-volc"
+  ],
+  "exclude": [
+    "*image*",
+    "*video*",
+    "*vision*",
+    "glm-4.6v",
+    "glm-5v-turbo"
+  ],
+  "rules": [
+    {
+      "match": [
+        "deepseek-*"
+      ],
+      "version": "v4",
+      "strategy": "layered"
+    }
+  ],
+  "default_upstream": "http://127.0.0.1:3000",
+  "upstreams": [],
+  "inject_when_no_model": false,
+  "layered": {
+    "use_developer": true,
+    "prefill": ""
+  },
+  "retry": {
+    "max": 2,
+    "versions": [
+      "v7",
+      "v6"
+    ],
+    "refusal_check": true,
+    "peek_chars": 60,
+    "peek_sec": 1.5,
+    "total_budget_sec": 150
+  }
+}

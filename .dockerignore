@@ -1,0 +1,9 @@
+.git
+.env
+.admin_token
+*.bak*
+*.tmp
+__pycache__
+*.py[cod]
+tests
+README.md
