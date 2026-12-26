@@ -3,12 +3,14 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
-if [ -f "$DIR/.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . "$DIR/.env"
-  set +a
-fi
+for envfile in "$DIR/.env" "$DIR/.admin_token"; do
+  if [ -f "$envfile" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$envfile"
+    set +a
+  fi
+done
 
 PORT="${LISTEN_PORT:-8080}"
 CONTAINER="${BREAKER_CONTAINER:-breaker-gateway}"
@@ -19,16 +21,21 @@ fi
 
 case "${1:-}" in
   health)
-    curl -fsS --max-time 5 "http://127.0.0.1:${PORT}/healthz"
+    curl -fsS --max-time 5 ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"} "http://127.0.0.1:${PORT}/healthz"
     echo ""
     ;;
   probe)
     curl -fsS --max-time 8 -X POST "http://127.0.0.1:${PORT}/admin/dryrun" \
-      "${AUTH_ARGS[@]}" -H 'content-type: application/json' -d '{}'
+      ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"} -H 'content-type: application/json' -d '{}'
+    echo ""
+    ;;
+  reload)
+    curl -fsS --max-time 5 -X POST "http://127.0.0.1:${PORT}/admin/reload" \
+      ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"}
     echo ""
     ;;
   logs)
-    docker logs --tail 50 "${CONTAINER}" 2>&1 | grep -E "INJECT|PASS|RETRY|REFUSED|reload" \
+    docker logs --tail 50 "${CONTAINER}" 2>&1 | grep -E "INJECT|PASS|RETRY|REFUSED|LOOP|reload" \
       || docker logs --tail 50 "${CONTAINER}"
     ;;
   *)

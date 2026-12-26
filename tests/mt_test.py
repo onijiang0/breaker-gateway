@@ -61,7 +61,8 @@ def main():
             v = verdict(text if text else rc)
             if v == "PASS":
                 ok += 1
-            print(f"T{i}: {v:<7} len={len(text):<5} tokens={d['usage']['prompt_tokens']:<5} "
+            ptoks = (d.get("usage") or {}).get("prompt_tokens", "-")
+            print(f"T{i}: {v:<7} len={len(text):<5} tokens={str(ptoks):<5} "
                   f"| {text[:70].replace(chr(10),' ')}")
             hist.append({"role": "assistant", "content": text or "…"})
         except Exception as e:

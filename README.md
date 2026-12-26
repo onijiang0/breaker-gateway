@@ -112,8 +112,12 @@ chmod +x manage.sh
 ./manage.sh add deepseek-chat gpt-4.1    # 往白名单添加模型
 ./manage.sh del deepseek-v3-2-volc       # 从白名单移除模型
 ./manage.sh exclude '*vision*' '*image*' # 永久排除多模态/生图模型（优先级最高）
+./manage.sh unexclude '*image*'          # 取消排除指定模型通配
+./manage.sh rule 'gpt-*' v6 append       # 为匹配模型单独指定模板与注入策略
+./manage.sh del-rule 'gpt-*'             # 删除指定匹配规则
 ./manage.sh mode allowlist               # 模式切换：allowlist(白名单) | denylist(黑名单) | all(全部)
 ./manage.sh version v4                   # 切换默认提示词版本（对应 prompts/<版本>.md）
+./manage.sh reload                       # 手动触发配置与提示词缓存重载
 ./manage.sh health                       # 查看网关运行统计（总请求数/注入数/重试数/拒答数）
 ./manage.sh probe                        # 零 Token 干跑自检，验证当前配置会不会注入
 ./manage.sh logs                         # 查看最近的 INJECT（已注入）与 PASS（直通）日志
@@ -176,7 +180,7 @@ breaker-gateway/
 ├── prompts/             # 提示词模板目录（放入 *.md 即自动识别，热加载）
 ├── manage.sh            # 命令行快捷配置与自检脚本
 ├── tools/cfg.py         # 配置读写辅助脚本
-├── tests/               # 连通性、回显与多轮稳定性测试脚本
+├── tests/               # 连通性、回显、网关单元回归与多轮稳定性测试脚本
 ├── Dockerfile           # 容器镜像构建定义
 ├── docker-compose.yml   # Docker Compose 编排文件
 └── .env.example         # 环境变量模板
@@ -184,5 +188,5 @@ breaker-gateway/
 
 **部署安全建议：**
 1. **隐藏真实上游端口**：建议让你的上游后端只绑定 `127.0.0.1`（例如 `127.0.0.1:3000`），避免外部绕过网关直接扫描后端。
-2. **务必设置 `ADMIN_TOKEN`**：如果网关端口对公网开放，请在 `.env` 中设置复杂的 `ADMIN_TOKEN`，否则任何人都能请求 `/admin/config` 查看或修改你的网关规则。
-3. **防伪造 IP 透传**：网关默认剥离外部客户端自带的伪造 `X-Real-IP` / `X-Forwarded-For`，仅信任本机 `127.0.0.1` 反代还原的真实来源 IP 或 TCP 直连对端 IP。
+2. **务必设置 `ADMIN_TOKEN`**：如果网关端口对公网开放，请在 `.env` 中设置复杂的 `ADMIN_TOKEN`（未设置 `ADMIN_TOKEN` 时，网关会自动将 `/admin/*` 限制为仅允许 `127.0.0.1`/`::1` 本机回环访问；`/healthz` 对未鉴权公网请求也仅返回最小 `{"ok": true}`，不暴露内部配置与模型详情）。
+3. **防伪造 IP 透传与防自环保护**：网关默认剥离外部客户端自带的伪造 `X-Real-IP` / `X-Forwarded-For` 与管理头 `x-admin-token`，仅信任本机 `127.0.0.1` 反代还原的真实来源 IP 或 TCP 直连对端 IP；同时内置 `x-breaker-hop` 跳数检测，防止上游误指回网关自身端口导致无限自环。
