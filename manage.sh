@@ -16,7 +16,7 @@ PORT="${LISTEN_PORT:-8080}"
 CONTAINER="${BREAKER_CONTAINER:-breaker-gateway}"
 AUTH_ARGS=()
 if [ -n "${ADMIN_TOKEN:-}" ]; then
-  AUTH_ARGS=(-H "x-admin-token: ${ADMIN_TOKEN}")
+  AUTH_ARGS=(-H "x-breaker-token: ${ADMIN_TOKEN}")
 fi
 
 case "${1:-}" in

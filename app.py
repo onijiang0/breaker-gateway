@@ -10,7 +10,7 @@ breaker-gateway —— 破甲提示词注入网关（拒答自愈版 v2.1）
   5. 热加载：修改 config.json / prompts/*.md 下一条请求立即生效，无需重启容器
   6. 结构化 + 语义双层拒答识别与变体重试（支持 content_filter / OpenAI refusal / Claude refusal / Gemini SAFETY 及开头软拒答）
   7. 安全加固：
-     - x-admin-token 永不转发给上游；未设 ADMIN_TOKEN 时 /admin/* 仅限本机回环访问
+     - 网关自身口令头 x-breaker-token（兼容 x-admin-token）永不外泄给上游，同时完整放行上游面板自身的 X-Admin-Token 会话令牌；未设 ADMIN_TOKEN 时 /admin/* 仅限本机回环访问
      - /healthz 对公网未鉴权请求隐藏内部拓扑、模型与词库详情
      - 剥离客户端伪造 IP 头；自带 x-breaker-hop 防自环死锁保护
      - 日志自动脱敏 URL 查询参数中的 API Key，并抑制本机 /healthz 探针刷屏
@@ -603,8 +603,8 @@ _UNTRUSTED_IP_HEADERS = {
     "x-real-ip", "x-forwarded-for", "x-client-ip", "forwarded",
     "true-client-ip", "cf-connecting-ip",
 }
-# x-admin-token 绝不外泄给上游；accept-encoding 交给 httpx 管理以便自动解压嗅探
-_PRIVATE_REQ_HEADERS = {"x-admin-token", "x-breaker-hop", "accept-encoding"}
+# x-breaker-token 绝不外泄给上游；accept-encoding 交给 httpx 管理以便自动解压嗅探
+_PRIVATE_REQ_HEADERS = {"x-breaker-token", "x-breaker-hop", "accept-encoding"}
 SKIP_RESP = {"content-length", "transfer-encoding", "connection", "content-encoding", "keep-alive"}
 _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 _SENSITIVE_QUERY_KEYS = {"key", "api_key", "apikey", "token", "access_token", "secret", "admin_token"}
@@ -637,8 +637,11 @@ def _has_valid_admin_token(request: Request) -> bool:
     tok = _admin_token()
     if not tok:
         return False
-    provided = (request.headers.get("x-admin-token") or "").strip()
-    return bool(provided) and hmac.compare_digest(provided.encode("utf-8"), tok.encode("utf-8"))
+    for hdr in ("x-breaker-token", "x-admin-token"):
+        provided = (request.headers.get(hdr) or "").strip()
+        if provided and hmac.compare_digest(provided.encode("utf-8"), tok.encode("utf-8")):
+            return True
+    return False
 
 
 def _auth(request: Request):
@@ -674,6 +677,7 @@ def _req_headers(
         for t in (request.headers.get("connection") or "").split(",")
         if t.strip()
     }
+    gw_tok = _admin_token()
     out = {}
     for k, v in request.headers.items():
         lk = k.lower()
@@ -683,6 +687,9 @@ def _req_headers(
             or lk in _UNTRUSTED_IP_HEADERS
             or lk in _PRIVATE_REQ_HEADERS
         ):
+            continue
+        # 仅当 x-admin-token 与本网关 ADMIN_TOKEN 完全相同时剥离，放行上游管理后台自身的 X-Admin-Token (如 JWT)
+        if lk == "x-admin-token" and gw_tok and hmac.compare_digest(v.strip().encode("utf-8"), gw_tok.encode("utf-8")):
             continue
         out[lk] = v
 

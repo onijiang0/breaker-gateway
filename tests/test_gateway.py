@@ -100,7 +100,8 @@ async def run_all():
 
             os.environ["ADMIN_TOKEN"] = "secret-tok-12345"
             assert (await loc.get("/admin/state")).status_code == 401
-            assert (await pub.get("/admin/state", headers={"x-admin-token": "wrong"})).status_code == 401
+            assert (await pub.get("/admin/state", headers={"x-breaker-token": "wrong"})).status_code == 401
+            assert (await pub.get("/admin/state", headers={"x-breaker-token": "secret-tok-12345"})).status_code == 200
             assert (await pub.get("/admin/state", headers={"x-admin-token": "secret-tok-12345"})).status_code == 200
             auth_hz = (await pub.get("/healthz", headers={"x-admin-token": "secret-tok-12345"})).json()
             assert auth_hz.get("admin_token_set") is True
@@ -134,6 +135,7 @@ async def run_all():
             r = await pub.get(
                 "/v1/models",
                 headers={
+                    "x-breaker-token": "secret-tok-12345",
                     "x-admin-token": "secret-tok-12345",
                     "x-forwarded-for": "192.0.2.1",
                     "cookie": "sid=xyz",
@@ -143,7 +145,8 @@ async def run_all():
             )
             assert r.status_code == 200
             sent = r.json()["headers"]
-            assert "x-admin-token" not in sent, f"Leaked x-admin-token: {sent}"
+            assert "x-breaker-token" not in sent, f"Leaked x-breaker-token: {sent}"
+            assert "x-admin-token" not in sent, f"Leaked gateway ADMIN_TOKEN via x-admin-token: {sent}"
             assert sent["x-forwarded-for"] == "198.51.100.7"
             assert sent["x-real-ip"] == "198.51.100.7"
             assert sent["cookie"] == "sid=xyz"
@@ -153,14 +156,19 @@ async def run_all():
             cookies = r.headers.get_list("set-cookie")
             assert len(cookies) == 2, f"Set-Cookie collapsed: {cookies}"
 
-            # 管理路径 (/api/login)：绝不能被 UPSTREAM_AUTH 覆盖管理员自身 Bearer token
+            # 管理路径 (/api/login, /api/accounts)：不覆盖 Authorization，且完整放行上游面板自身的 X-Admin-Token (JWT)
             r_mgmt = await pub.post(
                 "/api/login",
-                headers={"authorization": "Bearer admin-jwt-token", "content-type": "application/x-www-form-urlencoded"},
+                headers={
+                    "authorization": "Bearer admin-jwt-token",
+                    "x-admin-token": "eyJhbGciOiJIUzI1NiJ9.upstream_panel_jwt",
+                    "content-type": "application/x-www-form-urlencoded",
+                },
                 content=b"username=admin&password=pw",
             )
             sent_mgmt = r_mgmt.json()["headers"]
             assert sent_mgmt["authorization"] == "Bearer admin-jwt-token"
+            assert sent_mgmt["x-admin-token"] == "eyJhbGciOiJIUzI1NiJ9.upstream_panel_jwt"
             assert sent_mgmt["content-type"] == "application/x-www-form-urlencoded"
 
             # /brk Location 重写：站内路径补 /brk，协议相对 //evil.com 不补
